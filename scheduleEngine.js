@@ -9,7 +9,7 @@
  *   1. 四層起算優先級：當日臨時調整 (start:<tripDate>) > 站點固定 start_time > 設定頁預設值 > 保底 07:30。
  *   2. skipped 站點處理：不進入時間推算迴圈、不推進後續時間游標，有效尾站依最後一張非 skipped 站點判定。
  *   3. done 站點處理：標記完成時透過 extraMeta 記錄 completedAt（ISO 時間字串）。
- *   4. 固定時間（fixed）與等待/逾時：提早抵達 arrive_by 站點時計算 waitMin 並於預約時間起算停留；超過截止則標記 isLate。
+ *   4. 固定時間（fixed）與等待/逾時：提早抵達 arrive_by 站點時計算 waitMin 並於預約時間起算停留；超過截止則標記 isLate（含跨日 +1d 門檻換算）。
  *   5. 輕量交通時間還原：插入站點並微調前一站 travel_min 時記錄參考快照，移除時僅在安全條件成立下還原。
  *   6. 複製加點捷徑：支援複製同日或跨天站點作為當日插入站點（extra:<tripDate>），錨定於指定站點之前或之後。
  * ============================================================================
@@ -36,6 +36,19 @@ const TripScheduleEngine = (() => {
 
   function isNextDayMinutes(mins) {
     return typeof mins === 'number' && isFinite(mins) && mins >= 1440;
+  }
+
+  /**
+   * 依行程進行中的跨日偏移（dayShift = Math.floor(refMin / 1440)）換算截止時間分鐘數，
+   * 避免單日 0..1439 截止時間在跨日（+1d）時產生誤判。
+   */
+  function resolveDeadlineMinutes(deadlineHhmm, refMin) {
+    const baseDl = timeToMinutes(deadlineHhmm);
+    if (baseDl === null) return null;
+    const dayShift = (typeof refMin === 'number' && isFinite(refMin) && refMin >= 1440)
+      ? Math.floor(refMin / 1440)
+      : 0;
+    return baseDl + dayShift * 1440;
   }
 
   function nonNegInt(val, fallback) {
@@ -339,9 +352,9 @@ const TripScheduleEngine = (() => {
         }
       }
 
-      // 若為 fixed 且 arrive_by 提早抵達，記錄等待分鐘數（保持原抵達與截止語意不篡改）
+      // 若為 fixed 且 arrive_by 提早抵達，記錄等待分鐘數（跨日 +1d 時依當日偏移換算門檻）
       if (item.time_type === 'fixed' && item.deadline_time && item.deadline_type === 'arrive_by') {
-        const dlMin = timeToMinutes(item.deadline_time);
+        const dlMin = resolveDeadlineMinutes(item.deadline_time, arriveMin);
         if (dlMin !== null && arriveMin < dlMin && waitMin === 0) {
           waitMin = dlMin - arriveMin;
         }
@@ -353,14 +366,17 @@ const TripScheduleEngine = (() => {
       let lateReason = '';
 
       if (item.time_type === 'fixed' && item.deadline_time) {
-        const dlMin = timeToMinutes(item.deadline_time);
-        if (dlMin !== null) {
-          if (item.deadline_type === 'arrive_by' && arriveMin > dlMin) {
+        if (item.deadline_type === 'arrive_by') {
+          const dlMin = resolveDeadlineMinutes(item.deadline_time, arriveMin);
+          if (dlMin !== null && arriveMin > dlMin) {
             isLate = true;
-            lateReason = '預計抵達 ' + minutesToTime(arriveMin) + ' 已超過固定抵達截止 ' + item.deadline_time;
-          } else if (item.deadline_type === 'depart_by' && departMin > dlMin) {
+            lateReason = '預計抵達 ' + minutesToTime(arriveMin) + (isNextDayMinutes(arriveMin) ? ' (+1d)' : '') + ' 已超過固定抵達截止 ' + item.deadline_time;
+          }
+        } else if (item.deadline_type === 'depart_by') {
+          const dlMin = resolveDeadlineMinutes(item.deadline_time, departMin);
+          if (dlMin !== null && departMin > dlMin) {
             isLate = true;
-            lateReason = '預計離開 ' + minutesToTime(departMin) + ' 已超過固定出發截止 ' + item.deadline_time;
+            lateReason = '預計離開 ' + minutesToTime(departMin) + (isNextDayMinutes(departMin) ? ' (+1d)' : '') + ' 已超過固定出發截止 ' + item.deadline_time;
           }
         }
       }
