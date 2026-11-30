@@ -657,6 +657,104 @@
       border-radius: var(--radius);
       color: var(--muted);
     }
+
+    .section-card.today-highlight {
+      border: 2px solid var(--warm);
+      background: linear-gradient(180deg, #fffaf0 0%, #fffdf9 100%);
+      box-shadow: 0 4px 14px rgba(222, 111, 56, 0.14);
+    }
+    .tag.today-badge {
+      background: #fde8d7;
+      color: #9a3412;
+      font-weight: 700;
+    }
+    .tag.notice-tag {
+      background: #fef3c7;
+      color: #92400e;
+      font-weight: 700;
+    }
+    .risk-bar {
+      width: 100%;
+      margin-top: 6px;
+      padding: 6px 10px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      cursor: pointer;
+    }
+    .risk-bar.ok { background: var(--ok-bg); color: var(--ok); }
+    .risk-bar.warn { background: var(--warn-bg); color: var(--warn); }
+    .risk-bar.late { background: var(--danger-bg); color: var(--danger); }
+    .risk-bar.stop { background: #efece8; color: #5f5147; }
+
+    .bigcard-modal {
+      max-width: 540px;
+      width: 100%;
+      background: #ffffff;
+      border: 2px solid #3e2f26;
+    }
+    .bigcard-section {
+      padding: 12px;
+      border-radius: 14px;
+      margin-bottom: 10px;
+      border: 1.5px solid var(--border);
+      background: #fffdf9;
+    }
+    .bigcard-section.en-box {
+      background: #f4f8fc;
+      border-color: #bfd5ea;
+    }
+    .bigcard-label {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--muted);
+      margin-bottom: 4px;
+      letter-spacing: 0.5px;
+    }
+    .bigcard-main-jp {
+      font-size: 24px;
+      font-weight: 800;
+      color: #1f1611;
+      line-height: 1.3;
+      word-break: break-word;
+    }
+    .bigcard-addr-jp {
+      font-size: 18px;
+      font-weight: 700;
+      color: #2f221b;
+      margin-top: 6px;
+      line-height: 1.4;
+      word-break: break-word;
+    }
+    .bigcard-main-en {
+      font-size: 21px;
+      font-weight: 800;
+      color: #102a43;
+      line-height: 1.32;
+      word-break: break-word;
+    }
+    .bigcard-sub-en {
+      font-size: 14px;
+      color: #334e68;
+      margin-top: 6px;
+      line-height: 1.45;
+      word-break: break-word;
+      white-space: pre-line;
+    }
+    .bigcard-phrase-chip {
+      display: inline-block;
+      margin-top: 7px;
+      padding: 4px 9px;
+      border-radius: 8px;
+      background: #e6f0fa;
+      color: #102a43;
+      font-size: 12.5px;
+      font-weight: 700;
+    }
   </style>
 </head>
 <body>
@@ -863,6 +961,39 @@
     </div>
   </div>
 
+
+  <!-- 英文／日文雙語大字卡視窗（給外籍櫃檯、日本司機或站務員出示） -->
+  <div id="bigCardModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="bigCardModalTitle">
+    <div class="modal-card bigcard-modal">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
+        <h4 id="bigCardModalTitle" style="margin:0;">🔍 英文／日文出示大字卡</h4>
+        <button type="button" id="btnCloseBigCardTop" class="btn-sm btn-muted">✕ 關閉</button>
+      </div>
+      <div id="bigCardSubTitle" style="font-size:12.5px; color:var(--muted); margin-bottom:10px;"></div>
+
+      <div id="bigCardJpSection" class="bigcard-section">
+        <div class="bigcard-label">🇯🇵 日本司機／站務員／櫃檯（日本語）</div>
+        <div id="bigCardJpTitle" class="bigcard-main-jp"></div>
+        <div id="bigCardJpAddr" class="bigcard-addr-jp"></div>
+      </div>
+
+      <div id="bigCardEnSection" class="bigcard-section en-box">
+        <div class="bigcard-label">🇬🇧 外籍飯店櫃檯／機場窗口（English / Reference）</div>
+        <div id="bigCardEnTitle" class="bigcard-main-en"></div>
+        <div id="bigCardEnInfo" class="bigcard-sub-en"></div>
+        <div id="bigCardEnPhrase" class="bigcard-phrase-chip"></div>
+      </div>
+
+      <div class="controls-line" style="justify-content:space-between; margin-top:8px;">
+        <div class="controls-line">
+          <button type="button" id="btnBigCardCopyJp" class="btn-sm btn-primary">📋 複製日文地址</button>
+          <button type="button" id="btnBigCardCopyEn" class="btn-sm btn-ok">📋 複製英文／訂位資訊</button>
+        </div>
+        <button type="button" id="btnCloseBigCardBottom" class="btn-sm btn-muted">關閉大字卡</button>
+      </div>
+    </div>
+  </div>
+
   <nav class="bottom-nav">
     <button type="button" class="active" data-tab="tab-schedule">🍁 每日行程</button>
     <button type="button" data-tab="tab-pocket">🎒 備選口袋</button>
@@ -904,6 +1035,158 @@
         'shrine', 'nature', 'museum', 'meal',
         'cafe', 'shop', 'onsen', 'hotel'
       ];
+
+
+      let metaItemsCache = [];
+      let activeBigCardData = { jpAddr: '', enInfo: '' };
+
+      async function copyTextSafe(text, okMsg) {
+        const clean = String(text || '').trim();
+        if (!clean) {
+          showBanner('warn', '此項目無可複製的文字內容');
+          return;
+        }
+        try {
+          if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            await navigator.clipboard.writeText(clean);
+          } else {
+            const ta = document.createElement('textarea');
+            ta.value = clean;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+          }
+          showBanner('ok', okMsg || '已複製到剪貼簿');
+        } catch (err) {
+          showBanner('err', '複製失敗：' + (err && err.message ? err.message : String(err)));
+        }
+      }
+
+      function extractNoticeTags(item) {
+        if (!item) return [];
+        const raw = `${item.note || ''} ${item.info_text || ''}`;
+        if (!raw.trim()) return [];
+        const tags = [];
+        if (/預約|予約|訂位|reservation/i.test(raw)) tags.push('⚠️ 需預約');
+        if (/最後入場|最終受付|last entry/i.test(raw)) tags.push('🕒 最後入場');
+        if (/購票|門票|票券|ticket|pass/i.test(raw)) tags.push('🎫 需購票');
+        if (/公休|休館|定休日|closed/i.test(raw)) tags.push('📅 公休注意');
+        if (/寄放|行李|置物櫃|luggage|cloak/i.test(raw)) tags.push('🧳 行李／寄物');
+        return tags;
+      }
+
+      function buildScheduleRiskSummary(sched) {
+        if (!sched || !sched.hasBaseline) return '';
+        if (sched.isStopped) {
+          return '<div class="risk-bar stop" data-jump-id="">💤 今日行程已標記收工（剩餘待執行站點已暫停顯示）</div>';
+        }
+        const items = sched.visibleItems || [];
+        const lateItem = items.find((it) => it.status !== 'skipped' && it.isLate);
+        if (lateItem) {
+          const cnt = (sched.stats && sched.stats.lateCount) ? sched.stats.lateCount : 1;
+          return `<div class="risk-bar late" data-jump-id="${escapeHtml(lateItem.activity_id)}">🔴 已逾時（${cnt} 站）：「${escapeHtml(lateItem.title_zh)}」超過截止時間（點此定位）</div>`;
+        }
+        // 檢查固定時間站點是否緩衝緊繃（提早 <= 10 分鐘即算預約風險）
+        const tightFixed = items.find((it) => {
+          if (it.status === 'skipped' || it.status === 'done') return false;
+          if (it.time_type === 'fixed' && it.deadline_time) {
+            return (Number(it.waitMin || 0) <= 10);
+          }
+          return false;
+        });
+        if (tightFixed) {
+          return `<div class="risk-bar warn" data-jump-id="${escapeHtml(tightFixed.activity_id)}">⚠️ 預約風險：「${escapeHtml(tightFixed.title_zh)}」截止 ${escapeHtml(tightFixed.deadline_time)} 緩衝緊繃（點此查看）</div>`;
+        }
+        return '<div class="risk-bar ok" data-jump-id="">🟢 今日節奏正常：無逾時或緊繃預約風險</div>';
+      }
+
+      function extractEnglishAndRefLines(m) {
+        const explicitEnTitle = String(m.title_en || m.name_en || '').trim();
+        const explicitEnAddr = String(m.address_en || '').trim();
+        const combinedText = `${m.title_zh || ''}\n${m.info_text || ''}`;
+
+        // 擷取含英文單字、航班代號或訂位代號的行
+        const lines = combinedText.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+        const enLines = lines.filter((line) => /[A-Za-z]{2,}/.test(line));
+
+        // 從 title_zh 嘗試抓括號內的英文飯店名或英文片段
+        let inferredEnTitle = explicitEnTitle;
+        if (!inferredEnTitle) {
+          const parenMatch = String(m.title_zh || '').match(/[（(]([A-Za-z0-9\s&'.,:/-]+)[)）]/);
+          if (parenMatch && /[A-Za-z]{3,}/.test(parenMatch[1])) {
+            inferredEnTitle = parenMatch[1].trim();
+          } else if (/[A-Za-z]{3,}/.test(String(m.title_zh || ''))) {
+            inferredEnTitle = String(m.title_zh || '').trim();
+          }
+        }
+
+        const catText = `${m.category || ''} ${m.title_zh || ''} ${m.info_text || ''}`;
+        let phrase = 'Hello, I have a reservation. Here are the details.';
+        if (/飯店|旅館|住宿|hotel|check/i.test(catText)) {
+          phrase = 'Hello, I would like to check in / store luggage. Reservation details:';
+        } else if (/航班|機場|flight|airport/i.test(catText)) {
+          phrase = 'Hello, I am checking in for this flight. Booking reference:';
+        } else if (/車|鐵|新幹線|特急|bus|train|jr/i.test(catText)) {
+          phrase = 'Excuse me, could you help check the platform / ticket for this train?';
+        }
+
+        return {
+          enTitle: inferredEnTitle || String(m.title_zh || ''),
+          enAddr: explicitEnAddr,
+          enDetails: enLines.join('\n') || String(m.info_text || '').trim(),
+          phrase: phrase
+        };
+      }
+
+      function openBigCardModal(idx) {
+        const m = metaItemsCache[idx];
+        if (!m) return;
+        const modal = document.getElementById('bigCardModal');
+        const subEl = document.getElementById('bigCardSubTitle');
+        const jpSec = document.getElementById('bigCardJpSection');
+        const jpTitleEl = document.getElementById('bigCardJpTitle');
+        const jpAddrEl = document.getElementById('bigCardJpAddr');
+        const enTitleEl = document.getElementById('bigCardEnTitle');
+        const enInfoEl = document.getElementById('bigCardEnInfo');
+        const enPhraseEl = document.getElementById('bigCardEnPhrase');
+        const btnCopyJp = document.getElementById('btnBigCardCopyJp');
+
+        const dateTag = m.trip_date ? `${m.trip_date} ・ ` : '';
+        subEl.textContent = `${dateTag}${m.category || ''}｜${m.title_zh || ''}`;
+
+        const jpName = String(m.title_jp || '').trim();
+        const jpAddr = String(m.address_jp || '').trim();
+        if (jpName || jpAddr) {
+          jpSec.style.display = 'block';
+          jpTitleEl.textContent = jpName || m.title_zh || '';
+          jpAddrEl.textContent = jpAddr ? `〒 ${jpAddr}` : '';
+        } else {
+          jpSec.style.display = 'none';
+          jpTitleEl.textContent = '';
+          jpAddrEl.textContent = '';
+        }
+
+        const enData = extractEnglishAndRefLines(m);
+        enTitleEl.textContent = enData.enTitle;
+        const enBodyParts = [];
+        if (enData.enAddr) enBodyParts.push('Address: ' + enData.enAddr);
+        if (enData.enDetails) enBodyParts.push(enData.enDetails);
+        enInfoEl.textContent = enBodyParts.join('\n');
+        enPhraseEl.textContent = '💬 ' + enData.phrase;
+
+        activeBigCardData = {
+          jpAddr: jpAddr || jpName,
+          enInfo: [enData.enTitle, enData.enAddr, enData.enDetails].filter(Boolean).join('\n')
+        };
+
+        if (btnCopyJp) {
+          btnCopyJp.style.display = activeBigCardData.jpAddr ? 'inline-flex' : 'none';
+        }
+        modal.classList.add('open');
+      }
 
       function showBanner(type, text) {
         const el = document.getElementById('globalBanner');
@@ -1574,6 +1857,7 @@
           return `<span class="dango-dot" title="第 ${i + 1} 站待執行">${i + 1}</span>`;
         }).join('');
 
+        const riskHtml = buildScheduleRiskSummary(sched);
         statsEl.innerHTML =
           `<div class="dango-track">${dangos}</div>` +
           `<div class="stats-summary">` +
@@ -1583,7 +1867,20 @@
             `<span class="pill">待 ${st.pending}</span>` +
             (st.lateCount > 0 ? `<span class="pill late">逾時 ${st.lateCount}</span>` : '') +
             (sched.isStopped ? `<span class="pill stop">已收工</span>` : '') +
-          `</div>`;
+          `</div>` +
+          riskHtml;
+
+        const riskEl = statsEl.querySelector('.risk-bar');
+        if (riskEl && riskEl.dataset.jumpId) {
+          riskEl.addEventListener('click', () => {
+            const targetCard = document.querySelector(`#scheduleList .timeline-item[data-act-id="${CSS.escape(riskEl.dataset.jumpId)}"]`);
+            if (targetCard) {
+              targetCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              targetCard.classList.add('highlight-target');
+              setTimeout(() => targetCard.classList.remove('highlight-target'), 1500);
+            }
+          });
+        }
 
         if (!sched.visibleItems || sched.visibleItems.length === 0) {
           listEl.innerHTML = sched.isStopped
@@ -1649,6 +1946,7 @@
                 ${(it._hasOverrides && overriddenZh) ? '<span class="tag override">已微調：' + escapeHtml(overriddenZh) + '</span>' : ''}
                 ${(!isSkipped && it.waitMin > 0) ? '<span class="tag wait">提早抵達，等待 ' + it.waitMin + ' 分</span>' : ''}
                 ${it.isLate ? '<span class="tag late">逾時</span>' : ''}
+                ${extractNoticeTags(it).map((nt) => `<span class="tag notice-tag">${escapeHtml(nt)}</span>`).join('')}
               </div>
               ${it.isLate ? `<div class="alert-box">${escapeHtml(it.lateReason)}</div>` : ''}
               ${it._anchorMissing ? `<div class="warn-box">原插入錨點（${escapeHtml(it._afterActivityId)}）已不存在，已自動接在當日行程末端。</div>` : ''}
@@ -1770,22 +2068,56 @@
         const listEl = document.getElementById('metaList');
         if (!listEl || typeof TripIdbStore === 'undefined') return;
         const baseline = await TripIdbStore.getBaseline();
-        const metas = (baseline && Array.isArray(baseline.trip_meta)) ? baseline.trip_meta : [];
+        const rawMetas = (baseline && Array.isArray(baseline.trip_meta)) ? baseline.trip_meta : [];
 
-        if (metas.length === 0) {
+        if (rawMetas.length === 0) {
+          metaItemsCache = [];
           listEl.innerHTML = '<div class="empty-state">尚無住宿與航班資料。</div>';
           return;
         }
 
-        listEl.innerHTML = metas.map((m) => `
-          <div class="section-card">
-            <div class="item-time">${escapeHtml(m.trip_date || '通用')} ・ ${escapeHtml(m.category || '')}</div>
-            <div class="item-title" style="margin-top:5px;">${escapeHtml(m.title_zh)}</div>
-            ${m.title_jp ? `<div class="item-jp">🇯🇵 ${escapeHtml(m.title_jp)}</div>` : ''}
-            ${m.address_jp ? `<div class="item-addr">📍 ${escapeHtml(m.address_jp)}</div>` : ''}
-            ${m.info_text ? `<div class="note-soft">${escapeHtml(m.info_text)}</div>` : ''}
-          </div>
-        `).join('');
+        // 依目前所選日期（currentDate）將當日相關住宿／航班置頂，其餘維持原順序
+        const decorated = rawMetas.map((m, origIdx) => {
+          const dStr = String(m.trip_date || '').trim();
+          const isTodayMatch = Boolean(currentDate && dStr && dStr.indexOf(currentDate) !== -1);
+          return { item: m, origIdx: origIdx, isTodayMatch: isTodayMatch };
+        });
+
+        decorated.sort((a, b) => {
+          if (a.isTodayMatch !== b.isTodayMatch) return a.isTodayMatch ? -1 : 1;
+          return a.origIdx - b.origIdx;
+        });
+
+        metaItemsCache = decorated.map((x) => x.item);
+
+        listEl.innerHTML = decorated.map((entry, idx) => {
+          const m = entry.item;
+          const mapQuery = String(m.address_jp || m.title_jp || m.title_zh || '').trim();
+          const mapUrl = mapQuery
+            ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(mapQuery)
+            : '';
+          const hasJpAddr = Boolean(String(m.address_jp || '').trim());
+          const noticeTags = extractNoticeTags(m);
+
+          return `
+            <div class="section-card${entry.isTodayMatch ? ' today-highlight' : ''}">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
+                <div class="item-time">${escapeHtml(m.trip_date || '通用')} ・ ${escapeHtml(m.category || '')}</div>
+                ${entry.isTodayMatch ? '<span class="tag today-badge">📍 今日相關（' + escapeHtml(currentDate) + '）</span>' : ''}
+              </div>
+              <div class="item-title" style="margin-top:6px;">${escapeHtml(m.title_zh)}</div>
+              ${m.title_jp ? `<div class="item-jp">🇯🇵 ${escapeHtml(m.title_jp)}</div>` : ''}
+              ${m.address_jp ? `<div class="item-addr">📍 ${escapeHtml(m.address_jp)}</div>` : ''}
+              ${noticeTags.length > 0 ? `<div>${noticeTags.map((nt) => `<span class="tag notice-tag">${escapeHtml(nt)}</span>`).join('')}</div>` : ''}
+              ${m.info_text ? `<div class="note-soft">${escapeHtml(m.info_text)}</div>` : ''}
+              <div class="item-actions">
+                <button type="button" class="btn-sm btn-primary" onclick="window.__app.onOpenBigCard(${idx})">🔍 英文／日文大字卡</button>
+                ${hasJpAddr ? `<button type="button" class="btn-sm" onclick="window.__app.onCopyMetaAddr(${idx})">📋 複製日文地址</button>` : ''}
+                ${mapUrl ? `<a href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;"><button type="button" class="btn-sm btn-ok">🗺️ Google Maps 導航</button></a>` : ''}
+              </div>
+            </div>
+          `;
+        }).join('');
       }
 
       async function renderRemovedHistory() {
@@ -1908,6 +2240,14 @@
             actSel.value = copyTargetAnchorId;
           }
           modal.classList.add('open');
+        },
+        onOpenBigCard(metaIdx) {
+          openBigCardModal(metaIdx);
+        },
+        async onCopyMetaAddr(metaIdx) {
+          const m = metaItemsCache[metaIdx];
+          if (!m || !m.address_jp) return;
+          await copyTextSafe(m.address_jp, '已複製日文地址：' + m.address_jp);
         }
       };
 
@@ -1960,6 +2300,23 @@
         try { localStorage.setItem(PREF_KEYS.SELECTED_DATE, currentDate); } catch (err) {}
         await renderScheduleTab();
         await renderPocketTab();
+        await renderMetaTab();
+      });
+
+      const closeBigCard = () => {
+        const modal = document.getElementById('bigCardModal');
+        if (modal) modal.classList.remove('open');
+      };
+      document.getElementById('btnCloseBigCardTop').addEventListener('click', closeBigCard);
+      document.getElementById('btnCloseBigCardBottom').addEventListener('click', closeBigCard);
+      document.getElementById('bigCardModal').addEventListener('click', (e) => {
+        if (e.target && e.target.id === 'bigCardModal') closeBigCard();
+      });
+      document.getElementById('btnBigCardCopyJp').addEventListener('click', async () => {
+        await copyTextSafe(activeBigCardData.jpAddr, '已複製日文地址／名稱');
+      });
+      document.getElementById('btnBigCardCopyEn').addEventListener('click', async () => {
+        await copyTextSafe(activeBigCardData.enInfo, '已複製英文／訂位資訊');
       });
 
       document.getElementById('dayStartInput').addEventListener('change', async (e) => {
