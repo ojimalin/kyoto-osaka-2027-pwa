@@ -716,7 +716,8 @@
       color: #fffaf2;
       border-color: var(--primary);
     }
-  </style>
+
+</style>
 </head>
 <body>
   <header class="topbar" style="position:relative;">
@@ -916,12 +917,8 @@
           </select>
         </div>
       </div>
-      <div class="modal-actions">
-        <button type="button" id="btnConfirmCopySpot" class="btn-primary">＋ 確認加入行程</button>
-        <button type="button" id="btnCancelCopySpot" class="btn-muted">取消</button>
-      </div>
-    </div>
-  </div>
+
+
 
   <nav class="bottom-nav">
     <button type="button" class="active" data-tab="tab-schedule">🍁 每日行程</button>
@@ -965,6 +962,9 @@
         'cafe', 'shop', 'onsen', 'hotel'
       ];
 
+
+
+
       let metaItemsCache = [];
       let selectedPocketArea = 'ALL';
 
@@ -973,6 +973,12 @@
         const q = String(item.address_jp || item.title_jp || '').trim();
         if (!q) return '';
         return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q);
+      }
+
+      function formatShortMmDd(isoDate) {
+        const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(isoDate || '').trim());
+        if (!m) return String(isoDate || '');
+        return `${m[2]}/${m[3]}`;
       }
 
       async function copyTextSafe(text, okMsg) {
@@ -1005,7 +1011,10 @@
         const raw = `${item.note || ''} ${item.info_text || ''}`;
         if (!raw.trim()) return [];
         const tags = [];
-        if (/預約|予約|訂位|reservation/i.test(raw)) tags.push('⚠️ 需預約');
+        const hasNoReservation = /免預約|不需預約|無需預約|no reservation/i.test(raw);
+        if (!hasNoReservation && /(需預約|要預約|須預約|預約制|予約制|訂位|reservation)/i.test(raw)) {
+          tags.push('⚠️ 需預約');
+        }
         if (/最後入場|最終受付|last entry/i.test(raw)) tags.push('🕒 最後入場');
         if (/購票|門票|票券|ticket|pass/i.test(raw)) tags.push('🎫 需購票');
         if (/公休|休館|定休日|closed/i.test(raw)) tags.push('📅 公休注意');
@@ -1037,11 +1046,6 @@
         return '<div class="risk-bar ok" data-jump-id="">🟢 今日節奏正常：無逾時或緊繃預約風險</div>';
       }
 
-      function formatShortMmDd(isoDate) {
-        const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(isoDate || '').trim());
-        if (!m) return String(isoDate || '');
-        return `${m[2]}/${m[3]}`;
-      }
 
       function showBanner(type, text) {
         const el = document.getElementById('globalBanner');
@@ -1050,6 +1054,7 @@
         el.textContent = text;
       }
 
+      // 全域未捕捉錯誤提示，避免腳本静默中斷讓人無從排查
       window.addEventListener('error', (ev) => {
         const msg = ev && ev.message ? ev.message : '未知腳本錯誤';
         showBanner('err', '⚠️ 頁面腳本發生異常：' + msg + '（請確認三個檔案皆已更新並重新整理）');
@@ -1060,6 +1065,7 @@
         showBanner('err', '⚠️ 操作執行失敗：' + reason);
       });
 
+      // 安全讀取設定與核心模組，避免舊快取殘留導致啟動中斷
       function safeGetDefaultStartTime() {
         try {
           if (typeof TripScheduleEngine !== 'undefined' &&
@@ -2022,7 +2028,14 @@
 
         listEl.innerHTML = decorated.map((entry, idx) => {
           const m = entry.item;
-          const mapQuery = String(m.address_jp || m.title_jp || m.title_zh || '').trim();
+          const isTodoCategory = /^todo$/i.test(String(m.category || '').trim());
+          const hasExplicitPlace = Boolean(
+            String(m.address_jp || '').trim() ||
+            /駅|站|空港|機場|ホテル|旅館|hotel|terminal|station|airport/i.test(String(m.title_jp || ''))
+          );
+          const mapQuery = (!isTodoCategory || hasExplicitPlace)
+            ? String(m.address_jp || (hasExplicitPlace ? m.title_jp : '') || '').trim()
+            : '';
           const mapUrl = mapQuery
             ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(mapQuery)
             : '';
@@ -2394,4 +2407,4 @@
     })();
   </script>
 </body>
-</html>
+  </html>
