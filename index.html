@@ -716,8 +716,7 @@
       color: #fffaf2;
       border-color: var(--primary);
     }
-
-</style>
+  </style>
 </head>
 <body>
   <header class="topbar" style="position:relative;">
@@ -923,22 +922,6 @@
       </div>
     </div>
   </div>
-      <div id="bigCardEnSection" class="bigcard-section en-box">
-        <div class="bigcard-label">🇬🇧 外籍飯店櫃檯／機場窗口（English / Reference）</div>
-        <div id="bigCardEnTitle" class="bigcard-main-en"></div>
-        <div id="bigCardEnInfo" class="bigcard-sub-en"></div>
-        <div id="bigCardEnPhrase" class="bigcard-phrase-chip"></div>
-      </div>
-
-      <div class="controls-line" style="justify-content:space-between; margin-top:8px;">
-        <div class="controls-line">
-          <button type="button" id="btnBigCardCopyJp" class="btn-sm btn-primary">📋 複製日文地址</button>
-          <button type="button" id="btnBigCardCopyEn" class="btn-sm btn-ok">📋 複製英文／訂位資訊</button>
-        </div>
-        <button type="button" id="btnCloseBigCardBottom" class="btn-sm btn-muted">關閉大字卡</button>
-      </div>
-    </div>
-  </div>
 
   <nav class="bottom-nav">
     <button type="button" class="active" data-tab="tab-schedule">🍁 每日行程</button>
@@ -981,25 +964,6 @@
         'shrine', 'nature', 'museum', 'meal',
         'cafe', 'shop', 'onsen', 'hotel'
       ];
-        const enData = extractEnglishAndRefLines(m);
-        enTitleEl.textContent = enData.enTitle;
-        const enBodyParts = [];
-        if (enData.enAddr) enBodyParts.push('Address: ' + enData.enAddr);
-        if (enData.enDetails) enBodyParts.push(enData.enDetails);
-        enInfoEl.textContent = enBodyParts.join('\n');
-        enPhraseEl.textContent = '💬 ' + enData.phrase;
-
-        activeBigCardData = {
-          jpAddr: jpAddr || jpName,
-          enInfo: [enData.enTitle, enData.enAddr, enData.enDetails].filter(Boolean).join('\n')
-        };
-
-        if (btnCopyJp) {
-          btnCopyJp.style.display = activeBigCardData.jpAddr ? 'inline-flex' : 'none';
-        }
-        modal.classList.add('open');
-      }
-
 
       let metaItemsCache = [];
       let selectedPocketArea = 'ALL';
@@ -1009,6 +973,68 @@
         const q = String(item.address_jp || item.title_jp || '').trim();
         if (!q) return '';
         return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q);
+      }
+
+      async function copyTextSafe(text, okMsg) {
+        const clean = String(text || '').trim();
+        if (!clean) {
+          showBanner('warn', '此項目無可複製的文字內容');
+          return;
+        }
+        try {
+          if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            await navigator.clipboard.writeText(clean);
+          } else {
+            const ta = document.createElement('textarea');
+            ta.value = clean;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+          }
+          showBanner('ok', okMsg || '已複製到剪貼簿');
+        } catch (err) {
+          showBanner('err', '複製失敗：' + (err && err.message ? err.message : String(err)));
+        }
+      }
+
+      function extractNoticeTags(item) {
+        if (!item) return [];
+        const raw = `${item.note || ''} ${item.info_text || ''}`;
+        if (!raw.trim()) return [];
+        const tags = [];
+        if (/預約|予約|訂位|reservation/i.test(raw)) tags.push('⚠️ 需預約');
+        if (/最後入場|最終受付|last entry/i.test(raw)) tags.push('🕒 最後入場');
+        if (/購票|門票|票券|ticket|pass/i.test(raw)) tags.push('🎫 需購票');
+        if (/公休|休館|定休日|closed/i.test(raw)) tags.push('📅 公休注意');
+        if (/寄放|行李|置物櫃|luggage|cloak/i.test(raw)) tags.push('🧳 行李／寄物');
+        return tags;
+      }
+
+      function buildScheduleRiskSummary(sched) {
+        if (!sched || !sched.hasBaseline) return '';
+        if (sched.isStopped) {
+          return '<div class="risk-bar stop" data-jump-id="">💤 今日行程已標記收工（剩餘待執行站點已暫停顯示）</div>';
+        }
+        const items = sched.visibleItems || [];
+        const lateItem = items.find((it) => it.status !== 'skipped' && it.isLate);
+        if (lateItem) {
+          const cnt = (sched.stats && sched.stats.lateCount) ? sched.stats.lateCount : 1;
+          return `<div class="risk-bar late" data-jump-id="${escapeHtml(lateItem.activity_id)}">🔴 已逾時（${cnt} 站）：「${escapeHtml(lateItem.title_zh)}」超過截止時間（點此定位）</div>`;
+        }
+        const tightFixed = items.find((it) => {
+          if (it.status === 'skipped' || it.status === 'done') return false;
+          if (it.time_type === 'fixed' && it.deadline_time) {
+            return (Number(it.waitMin || 0) <= 10);
+          }
+          return false;
+        });
+        if (tightFixed) {
+          return `<div class="risk-bar warn" data-jump-id="${escapeHtml(tightFixed.activity_id)}">⚠️ 預約風險：「${escapeHtml(tightFixed.title_zh)}」截止 ${escapeHtml(tightFixed.deadline_time)} 緩衝緊繃（點此查看）</div>`;
+        }
+        return '<div class="risk-bar ok" data-jump-id="">🟢 今日節奏正常：無逾時或緊繃預約風險</div>';
       }
 
       function formatShortMmDd(isoDate) {
@@ -1024,7 +1050,6 @@
         el.textContent = text;
       }
 
-      // 全域未捕捉錯誤提示，避免腳本静默中斷讓人無從排查
       window.addEventListener('error', (ev) => {
         const msg = ev && ev.message ? ev.message : '未知腳本錯誤';
         showBanner('err', '⚠️ 頁面腳本發生異常：' + msg + '（請確認三個檔案皆已更新並重新整理）');
@@ -1035,7 +1060,6 @@
         showBanner('err', '⚠️ 操作執行失敗：' + reason);
       });
 
-      // 安全讀取設定與核心模組，避免舊快取殘留導致啟動中斷
       function safeGetDefaultStartTime() {
         try {
           if (typeof TripScheduleEngine !== 'undefined' &&
@@ -2210,8 +2234,6 @@
         await renderPocketTab();
         await renderMetaTab();
       });
-        await copyTextSafe(activeBigCardData.enInfo, '已複製英文／訂位資訊');
-      });
 
       document.getElementById('dayStartInput').addEventListener('change', async (e) => {
         if (!currentDate) return;
@@ -2372,4 +2394,4 @@
     })();
   </script>
 </body>
-  </html>
+</html>
