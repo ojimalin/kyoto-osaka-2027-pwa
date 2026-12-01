@@ -1,5 +1,5 @@
-// sw.js - Cache version v1.1.9
-const CACHE_NAME = "kyoto-osaka-pwa-v1.1.9";
+// sw.js - Cache version v1.1.10
+const CACHE_NAME = "kyoto-osaka-pwa-v1.1.10";
 const ASSETS = [
   "./",
   "./index.html",
